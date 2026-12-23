@@ -1,0 +1,10 @@
+# Runtime state — never commit
+keys/
+lanes.json
+*.key
+*.log
+state/
+logs/
+.free-duckduck/
+node_modules/
+.env
