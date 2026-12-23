@@ -1,0 +1,160 @@
+{
+  "lanes": [
+    {
+      "name": "dani-free",
+      "baseUrl": "http://127.0.0.1:4190/v1",
+      "defaultModel": "auto",
+      "models": [
+        "auto"
+      ],
+      "priority": 10,
+      "enabled": true,
+      "auth": "none"
+    },
+    {
+      "name": "opencode-free",
+      "baseUrl": "http://127.0.0.1:4187/v1",
+      "defaultModel": "subq-savant-1.4-free",
+      "models": [
+        "subq-savant-1.4-free"
+      ],
+      "priority": 20,
+      "enabled": true,
+      "auth": "none"
+    },
+    {
+      "name": "kado",
+      "baseUrl": "https://api.kado.so/v1",
+      "defaultModel": "kado",
+      "models": [
+        "kado"
+      ],
+      "aliases": [
+        "deepseek-v4.1-flash",
+        "deepseek-v4.1-flash-1017"
+      ],
+      "priority": 30,
+      "enabled": true,
+      "apiKeyFile": "keys/kado.key",
+      "safetyIdentifier": "free-duckduck"
+    },
+    {
+      "name": "dahl",
+      "baseUrl": "https://inference.dahl.global/v1",
+      "defaultModel": "deepseek-ai/DeepSeek-V4-Flash-0731",
+      "models": [
+        "deepseek-ai/DeepSeek-V4-Flash-0731",
+        "zai-org/GLM-5.3-Flash",
+        "MiniMaxAI/MiniMax-M2.7"
+      ],
+      "priority": 40,
+      "enabled": true,
+      "apiKeyFile": "keys/dahl.key"
+    },
+    {
+      "name": "dahl-glm",
+      "baseUrl": "https://inference.dahl.global/v1",
+      "defaultModel": "zai-org/GLM-5.3-Flash",
+      "models": [
+        "zai-org/GLM-5.3-Flash",
+        "MiniMaxAI/MiniMax-M2.7"
+      ],
+      "priority": 45,
+      "enabled": true,
+      "apiKeyFile": "keys/dahl.key"
+    },
+    {
+      "name": "freeinference",
+      "baseUrl": "https://freeinference.org/v1",
+      "defaultModel": "deepseek-v4-flash",
+      "models": [
+        "deepseek-v4-flash",
+        "glm-5.3-flash"
+      ],
+      "priority": 50,
+      "enabled": true,
+      "apiKeyFile": "keys/freeinference.key"
+    },
+    {
+      "name": "bazaarlink",
+      "baseUrl": "https://api.bazaarlink.ai/v1",
+      "defaultModel": "deepseek/deepseek-flash-free",
+      "models": [
+        "deepseek/deepseek-flash-free",
+        "deepseek/deepseek-v4.1-flash"
+      ],
+      "priority": 60,
+      "enabled": true,
+      "apiKeyFile": "keys/bazaarlink.key"
+    },
+    {
+      "name": "tokenharbor",
+      "baseUrl": "https://tokenharbor.ai/v1",
+      "defaultModel": "deepseek-v4.1-flash:free",
+      "models": [
+        "deepseek-v4.1-flash:free"
+      ],
+      "priority": 70,
+      "enabled": true,
+      "apiKeyFile": "keys/tokenharbor.key"
+    },
+    {
+      "name": "zro",
+      "baseUrl": "https://zro.moonmath.ai/v1",
+      "defaultModel": "deepseek-v4.1-flash",
+      "models": [
+        "deepseek-v4.1-flash"
+      ],
+      "priority": 80,
+      "enabled": true,
+      "apiKeyFile": "keys/zro.key"
+    },
+    {
+      "name": "100milionseek",
+      "baseUrl": "https://100milionseek.top/v1",
+      "defaultModel": "deepseek-v4.1-flash-free",
+      "models": [
+        "deepseek-v4.1-flash-free"
+      ],
+      "priority": 90,
+      "enabled": true,
+      "apiKeyFile": "keys/100milionseek.key"
+    },
+    {
+      "name": "freeai",
+      "baseUrl": "https://www.freeai.com/api/v1",
+      "defaultModel": "auto/coding:free",
+      "models": [
+        "auto/coding:free",
+        "auto/chat:free",
+        "auto/reasoning:free"
+      ],
+      "priority": 100,
+      "enabled": true,
+      "apiKeyFile": "keys/freeai.key"
+    },
+    {
+      "name": "minima",
+      "baseUrl": "https://direct.api.mnma.ai/v1",
+      "defaultModel": "deepseek-v4.1-flash",
+      "models": [
+        "deepseek-v4.1-flash"
+      ],
+      "priority": 110,
+      "enabled": true,
+      "billable": true,
+      "apiKeyFile": "keys/minima.key"
+    },
+    {
+      "name": "local",
+      "baseUrl": "http://127.0.0.1:11434/v1",
+      "defaultModel": "deepseek-v4.1-flash",
+      "models": [
+        "deepseek-v4.1-flash"
+      ],
+      "priority": 120,
+      "enabled": false,
+      "auth": "none"
+    }
+  ]
+}

@@ -1,0 +1,81 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+ROOT=${HOME:?}/.free-duckduck
+PORT=${FD_PORT:-4191}
+[[ $PORT =~ ^[1-9][0-9]{0,4}$ && $PORT -le 65535 ]] || { echo 'Invalid FD_PORT.' >&2; exit 2; }
+export FD_HOST=127.0.0.1
+agent() { bash "$ROOT/agent.sh" "$@"; }
+health() {
+  curl -q --noproxy '*' -fs --max-time 2 "http://127.0.0.1:$PORT/health" | node -e '
+    const text = require("node:fs").readFileSync(0, "utf8");
+    if (!text) process.exit(1);
+    try {
+      const data = JSON.parse(text);
+      if (data.name !== "Free DuckDuck API" || !Array.isArray(data.lanes)) process.exit(1);
+      console.log(JSON.stringify(data, null, 2));
+    } catch { process.exit(1); }'
+}
+usage() {
+  cat <<'HELP'
+duck up | down | restart | status | reset | logs [N]
+duck onboard [--name NAME] [--base URL] [--model ID] [--priority N] [--billable] [--replace]
+duck add --name NAME --base URL --model ID (--key-file PATH | --auth none) [--priority N] [--billable] [--replace]
+duck probe [--only NAME,...] [--include-disabled] [--include-billable] [--json] [--timeout-ms N]
+duck agent install | uninstall | status
+HELP
+}
+case ${1:-status} in
+  up)
+    if health >/dev/null; then echo "Already up on $PORT."; exit; fi
+    unset pid
+    if agent installed 2>/dev/null; then
+      [[ $PORT == 4191 ]] || { echo 'Login service uses port 4191 only.' >&2; exit 1; }
+      agent start
+    else
+      nohup node "$ROOT/server.mjs" </dev/null >>"$ROOT/fd.log" 2>&1 &
+      pid=$!
+      echo "$pid" >"$ROOT/fd.pid"
+    fi
+    for ((i=0; i<30; i++)); do
+      if health >/dev/null; then echo "Up on $PORT."; exit; fi
+      if [[ -n ${pid:-} ]] && ! kill -0 "$pid" 2>/dev/null; then break; fi
+      sleep 0.2
+    done
+    echo 'Startup failed. Check duck logs or duck agent status.' >&2; exit 1
+    ;;
+  down)
+    if agent installed 2>/dev/null; then agent stop; fi
+    if [[ -f $ROOT/fd.pid ]]; then
+      pid=$(cat "$ROOT/fd.pid")
+      if [[ $pid =~ ^[1-9][0-9]*$ ]]; then
+        cmd=$(ps -ww -p "$pid" -o command= 2>/dev/null || true)
+        case $cmd in
+          "node $ROOT/server.mjs"|*/"node $ROOT/server.mjs") kill "$pid" ;;
+        esac
+      fi
+      rm -f "$ROOT/fd.pid"
+    fi
+    for ((i=0; i<20; i++)); do
+      if ! health >/dev/null; then echo 'Down.'; exit; fi
+      sleep 0.1
+    done
+    echo 'Router still running; check its process owner.' >&2; exit 1
+    ;;
+  restart) "$ROOT/duck" down; "$ROOT/duck" up ;;
+  reset)
+    tmp=$(mktemp "$ROOT/.state.XXXXXXXX")
+    printf '{"lanes":{}}\n' >"$tmp"
+    mv -f "$tmp" "$ROOT/state.json"
+    echo 'Cooldowns cleared.' ;;
+  status) health || { echo 'Router down; run duck up.' >&2; exit 1; } ;;
+  probe|add) cmd=$1; shift; exec node "$ROOT/$cmd.mjs" "$@" ;;
+  onboard|agent) cmd=$1; shift; exec bash "$ROOT/$cmd.sh" "$@" ;;
+  logs)
+    if [[ $(uname -s) == Linux ]] && agent installed 2>/dev/null; then
+      exec journalctl --user -u free-duckduck.service --no-pager -n "${2:-50}"
+    fi
+    tail -n "${2:-50}" "$ROOT/fd.log" ;;
+  help|-h|--help) usage ;;
+  *) usage >&2; exit 2 ;;
+esac
