@@ -1,4 +1,4 @@
-# Runtime state — never commit
+# Runtime state: never commit
 keys/
 lanes.json
 *.key
