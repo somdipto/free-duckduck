@@ -675,6 +675,7 @@ function anthropicStream(res, upstream, requestedModel, meta) {
     'x-fd-lane': meta.lane,
     'x-fd-model': meta.upstreamModel,
     'x-fd-ms': String(Date.now() - meta.started),
+    ...(meta.search ? { 'x-fd-search': String(meta.search) } : {}),
   });
   res.flushHeaders?.();
   const messageId = newId('msg');
@@ -787,11 +788,28 @@ function anthropicStream(res, upstream, requestedModel, meta) {
   });
 }
 
+/**
+ * Search up front and hand the results over as a system message.
+ *
+ * Used by the translated endpoints (/v1/messages, /v1/responses) and by any client that does not
+ * speak the tool protocol. Nothing is added when the search is off, unwanted, or the client brought
+ * its own web_search tool.
+ */
+async function withSearch(req, chat) {
+  const mode = searchMode(req.headers);
+  if (mode === 'off' || hasWebSearchTool(chat)) return { chat, performed: null };
+  const query = lastUserText(chat.messages || []);
+  const want = mode === 'force' || (mode === 'auto' && looksLikeItNeedsSearch(query));
+  if (!want) return { chat, performed: null };
+  const result = await runWebSearch(query);
+  return { chat: { ...chat, messages: [searchContextMessage(result), ...(chat.messages || [])] }, performed: [result] };
+}
+
 async function handleAnthropic(req, res, raw) {
   let body;
   try { body = JSON.parse(raw); } catch { return sendError(res, 'anthropic', 400, 'invalid JSON body', 'invalid_request_error'); }
   const requested = String(body.model || 'auto');
-  const chat = anthropicToChat(body);
+  const { chat, performed } = await withSearch(req, anthropicToChat(body));
   const stream = Boolean(body.stream);
   const meta = await openUpstream(req, res, requested, (model) => ({ ...chat, model, stream }), { stream, style: 'anthropic' });
   if (!meta) return;
@@ -809,6 +827,7 @@ async function handleAnthropic(req, res, raw) {
         'x-fd-lane': meta.lane.name,
         'x-fd-model': meta.upstreamModel,
         'x-fd-ms': String(Date.now() - meta.started),
+        ...(performed ? { 'x-fd-search': String(performed.length) } : {}),
       });
       res.end(JSON.stringify(out));
     } catch (err) {
@@ -816,7 +835,7 @@ async function handleAnthropic(req, res, raw) {
     }
     return;
   }
-  anthropicStream(res, meta.upstream, requested, { lane: meta.lane.name, upstreamModel: meta.upstreamModel, started: meta.started });
+  anthropicStream(res, meta.upstream, requested, { lane: meta.lane.name, upstreamModel: meta.upstreamModel, started: meta.started, search: performed?.length ?? 0 });
 }
 
 function handleCountTokens(req, res, raw) {
@@ -1029,6 +1048,7 @@ function responsesStream(res, upstream, requestedModel, meta, customTools) {
     'x-fd-lane': meta.lane,
     'x-fd-model': meta.upstreamModel,
     'x-fd-ms': String(Date.now() - meta.started),
+    ...(meta.search ? { 'x-fd-search': String(meta.search) } : {}),
   });
   res.flushHeaders?.();
   const responseId = newId('resp');
@@ -1218,7 +1238,9 @@ async function handleResponses(req, res, raw) {
   let body;
   try { body = JSON.parse(raw); } catch { return sendError(res, 'openai', 400, 'invalid JSON body', 'invalid_request_error'); }
   const requested = String(body.model || 'auto');
-  const { chat, customTools } = responsesToChat(body);
+  const translated = responsesToChat(body);
+  const customTools = translated.customTools;
+  const { chat, performed } = await withSearch(req, translated.chat);
   const stream = Boolean(body.stream);
   const meta = await openUpstream(req, res, requested, (model) => ({ ...chat, model, stream }), { stream, style: 'openai' });
   if (!meta) return;
@@ -1236,6 +1258,7 @@ async function handleResponses(req, res, raw) {
         'x-fd-lane': meta.lane.name,
         'x-fd-model': meta.upstreamModel,
         'x-fd-ms': String(Date.now() - meta.started),
+        ...(performed ? { 'x-fd-search': String(performed.length) } : {}),
       });
       res.end(JSON.stringify(out));
     } catch (err) {
@@ -1243,7 +1266,7 @@ async function handleResponses(req, res, raw) {
     }
     return;
   }
-  responsesStream(res, meta.upstream, requested, { lane: meta.lane.name, upstreamModel: meta.upstreamModel, started: meta.started }, customTools);
+  responsesStream(res, meta.upstream, requested, { lane: meta.lane.name, upstreamModel: meta.upstreamModel, started: meta.started, search: performed?.length ?? 0 }, customTools);
 }
 
 /* ============================ server ============================ */

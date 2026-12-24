@@ -42,8 +42,9 @@ the internet" or makes something up. The router now searches for them.
 - **Control:** `x-fd-search: off` per request, `force` to search even when the text does not look
   like a question, `FD_WEB_SEARCH=0` to turn it off entirely. `auto` (default) searches when the
   message looks like it needs live facts.
-- **Not covered yet:** `/v1/messages` and `/v1/responses` (Claude Code, Codex) pass through without
-  the bridge, because their bodies are translated after this hook. `/v1/chat/completions` is covered.
+- **All four client endpoints are covered:** `/v1/chat/completions`, `/v1/messages` (Claude Code),
+  `/v1/responses` (Codex) and their streaming forms. The translated endpoints use the context
+  injection shape, since their bodies are translated before the upstream call.
 
 Test it against one real lane: `bash test-websearch.sh <path-to-lane-key-file>`.
 

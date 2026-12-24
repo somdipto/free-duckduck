@@ -12,6 +12,8 @@ What changed in this working copy (nothing pushed):
   `handleChatPlain` and gained an optional `x-fd-search` response header. Two shapes: tool round
   trip for clients that declare tools, context injection for everyone else.
 - `README.md` — a Web search section.
+- `/v1/messages` and `/v1/responses` now search too, through one `withSearch` helper: search runs up
+  front and the results go in as a system message, for stream and non-stream alike.
 - `test-websearch.sh` — four cases against a real lane.
 
 ## Evidence (24 Dec, lane: tokenharbor / deepseek-v4.1-flash:free)
