@@ -65,14 +65,15 @@ what the signup asks for, and where the key appears afterwards.
 | `dahl` | https://inference.dahl.global/account → **Create account** | A username and nothing else. It issues a 32-character **fingerprint** that is the only credential; save it. No email, no card. | https://inference.dahl.global/account → API keys → **Reveal**. A new key starts at **0 tokens**: press **ALLOCATE** to move pool tokens onto it. |
 | `freeinference` | https://freeinference.org/signup | Email and password, 18+ confirmation, and reading their Terms to the end. This is a research study, so signing up is agreeing to take part. | Dashboard after signup |
 | `bazaarlink` | https://bazaarlink.ai/login → **Sign up** tab | Name, email, password. It **rejects disposable email domains**, so use an address you own. | https://bazaarlink.ai/keys |
-| `tokenharbor` | https://tokenharbor.ai | Account. Free routes stay off until you enable them in the dashboard. | Dashboard → API keys |
-| `zro` | https://zro.moonmath.ai | Account | Dashboard |
+| `tokenharbor` | https://tokenharbor.ai | Account, no card. Free plan is a rolling 7-day allowance including DeepSeek V4.1 Flash; free routes stay off until you enable them. | Dashboard → API keys |
+| `zro` | https://zro.moonmath.ai | Account, no card. Free daily allowance on DeepSeek V4.1 Flash with 256K context; free-tier requests may be retained. | Dashboard |
 | `100milionseek` | https://100milionseek.top | Signup. One account per person; their page says automated signups and account farms are detected and blocked. | Dashboard |
 | `freeai` | https://www.freeai.com/connect | A token from Settings → API, or their "Connect your agent" device flow, which needs you to open a link and approve it. | Settings → API |
 | `minima` | https://mnma.ai | Account, $20 one-time credit, then paid per token. Billable, so the router ignores it unless `FD_ALLOW_BILLABLE=1`. | Dashboard → API key |
 
-Kado and Dahl were taken end to end on 2026-12-24. The rest are as their own pages showed on that date or
-on 2026-12-19; [references/providers.md](references/providers.md) carries the per-row date and evidence.
+Every row was checked against the provider's own page on 2026-12-24; Kado and Dahl were also taken end to end
+that day. [references/providers.md](references/providers.md) carries the per-row detail, the quotas and any
+claim carried over from an earlier measurement.
 
 ## Add a provider key
 
