@@ -37,6 +37,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { WEB_SEARCH_TOOL, searchMode, hasWebSearchTool, looksLikeItNeedsSearch, runWebSearch, searchContextMessage, lastUserText } from './websearch.mjs';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.FD_PORT || 4191);
@@ -332,6 +333,93 @@ async function* checkedStream(source) {
 
 async function handleChat(req, res, raw) {
   const body = JSON.parse(raw);
+  if (searchMode(req.headers) === 'off') return handleChatPlain(req, res, body);
+  return handleChatWithSearch(req, res, body);
+}
+
+/**
+ * Web search for lanes that do not ship it.
+ *
+ * Two shapes, chosen by what the client sent:
+ *
+ * - The client already declares tools, so it speaks the tool protocol: the router adds
+ *   web_search, runs it when the model asks, feeds the result back, and returns the final
+ *   answer with x-fd-search: <n> naming how many searches ran. Non-streaming only, because
+ *   a tool call arriving mid-stream cannot be answered without breaking the client's turn.
+ * - The client sends no tools (a plain chat, or the phone brain whose contract is its own
+ *   action format): the router runs the search up front and injects the results as a system
+ *   message. Works identically for stream and non-stream, and needs no tool support in the
+ *   model at all, which is the whole point on a free DeepSeek lane.
+ */
+async function handleChatWithSearch(req, res, body) {
+  const mode = searchMode(req.headers);
+  const messages = Array.isArray(body.messages) ? body.messages : [];
+  const query = lastUserText(messages);
+  const want = mode === 'force' || (mode === 'auto' && looksLikeItNeedsSearch(query));
+  if (!want || hasWebSearchTool(body)) return handleChatPlain(req, res, body);
+
+  const clientSpeaksTools = Array.isArray(body.tools) && body.tools.length > 0;
+  if (!clientSpeaksTools || body.stream) {
+    const result = await runWebSearch(query);
+    return handleChatPlain(req, res, { ...body, messages: [searchContextMessage(result), ...messages] }, [result]);
+  }
+
+  const tools = [...body.tools, WEB_SEARCH_TOOL];
+  const performed = [];
+  let msgs = messages;
+  for (let round = 0; round <= 2; round++) {
+    const build = (model) => ({ ...body, model, messages: msgs, tools, stream: false });
+    const meta = await openUpstream(req, res, String(body.model || 'auto'), build, { stream: false });
+    if (!meta) return;
+    let text;
+    try { text = await readAll(meta.upstream); } catch { if (!res.destroyed) sendError(res, 'openai', 502, 'upstream read failed'); return; }
+    let json = null;
+    try { json = JSON.parse(text); } catch { /* fall through, return it untouched */ }
+    const message = json?.choices?.[0]?.message;
+    const rawCalls = Array.isArray(message?.tool_calls) ? message.tool_calls : [];
+    const calls = rawCalls
+      .map((c, i) => ({
+        id: c.id || `call_${i}`,
+        name: c.function?.name || c.name || '',
+        args: c.function?.arguments ?? c.arguments ?? '{}',
+      }))
+      .filter((c) => c.name === 'web_search');
+
+    if (!calls.length || round === 2) {
+      if (!res.headersSent) {
+        res.writeHead(200, {
+          'content-type': 'application/json',
+          'cache-control': 'no-store',
+          'x-fd-lane': meta.lane.name,
+          'x-fd-model': meta.upstreamModel,
+          'x-fd-ms': String(Date.now() - meta.started),
+          'x-fd-search': String(performed.length),
+        });
+      }
+      res.end(text);
+      return;
+    }
+
+    msgs = [...msgs, {
+      role: 'assistant',
+      content: message.content || '',
+      tool_calls: rawCalls.map((c, i) => ({
+        id: c.id || `call_${i}`,
+        type: 'function',
+        function: { name: c.function?.name || c.name || '', arguments: typeof (c.function?.arguments ?? c.arguments) === 'string' ? (c.function?.arguments ?? c.arguments) : JSON.stringify(c.function?.arguments ?? c.arguments ?? {}) },
+      })),
+    }];
+    for (const call of calls) {
+      let args = {};
+      try { args = typeof call.args === 'string' ? JSON.parse(call.args) : call.args; } catch { args = {}; }
+      const result = await runWebSearch(args?.query, args?.limit);
+      performed.push({ query: args?.query, ok: result.ok, provider: result.provider, attempts: result.attempts });
+      msgs = [...msgs, { role: 'tool', tool_call_id: call.id, content: JSON.stringify(result) }];
+    }
+  }
+}
+
+async function handleChatPlain(req, res, body, performed) {
   const stream = Boolean(body.stream);
   const meta = await openUpstream(req, res, String(body.model || 'auto'), model => ({ ...body, model }), { stream });
   if (!meta) return;
@@ -342,6 +430,7 @@ async function handleChat(req, res, raw) {
     'x-fd-lane': lane.name,
     'x-fd-model': upstreamModel,
     'x-fd-ms': String(Date.now() - started),
+    ...(performed ? { 'x-fd-search': String(performed.length) } : {}),
   });
   upstream.on('error', () => {
     if (!res.destroyed) res.end('data: {"error":{"message":"upstream stream interrupted"}}\n\ndata: [DONE]\n\n');
