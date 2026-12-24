@@ -52,3 +52,7 @@ elif [[ ! $cli -ef $ROOT/duck ]]; then
 fi
 if [[ $start == yes ]]; then "$ROOT/duck" up; fi
 printf 'CLI: %s\nTo connect your own provider: "%s" onboard\n' "$cli" "$cli"
+case ":$PATH:" in
+  *":$HOME/.local/bin:"*) ;;
+  *) printf 'PATH: ~/.local/bin is not on your PATH in this shell. Use the CLI path above, or run: export PATH="$HOME/.local/bin:$PATH"\n' ;;
+esac

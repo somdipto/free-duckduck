@@ -45,6 +45,10 @@ const LANES_PATH = path.join(ROOT, 'lanes.json');
 const STATE_PATH = path.join(ROOT, 'state.json');
 const QUOTA_PATH = path.join(ROOT, 'quota.json');
 const TIMEOUT_MS = Number(process.env.FD_LANE_TIMEOUT_MS || 180_000);
+// 4190 belongs to the local Dani Free / OpenCode proxy. The two cooperate:
+// the router reaches that proxy as the `dani-free` lane, and the proxy can
+// reach the router at 4191. Binding 4190 here would make them fight for it.
+const PEER_PORTS = new Set([4190, 4187]);
 const MIN_REMAINING = Number(process.env.FD_MIN_REMAINING_PCT || 20);
 const MAX_BODY = 32 * 1024 * 1024;
 const COOLDOWNS = [60_000, 300_000, 900_000, 3_600_000];
@@ -77,7 +81,16 @@ function lanes() {
   // A lane that needs a key it does not have is not "unavailable right now":
   // it is not configured. Skipping it keeps failover from burning a cooldown
   // on it and keeps "all lanes failed" honest on a fresh install.
-  return lanesCache.lanes.filter((l) => l.auth === 'none' || !!laneKey(l));
+  return lanesCache.lanes.filter((l) => {
+    if (!(l.auth === 'none' || !!laneKey(l))) return false;
+    // A lane pointing back at this router would recurse; treat it as misconfigured.
+    try {
+      const u = new URL(l.baseUrl);
+      const local = ['127.0.0.1', 'localhost', '[::1]', '::1'].includes(u.hostname);
+      if (local && Number(u.port || 80) === PORT) return false;
+    } catch { return false; }
+    return true;
+  });
 }
 
 let quotaCache = { mtime: 0, doc: {} };
@@ -165,8 +178,18 @@ function pickModel(lane, requested) {
   return hit || lane.defaultModel || models[0];
 }
 
+const isPeerLane = (lane) => {
+  try {
+    const u = new URL(lane.baseUrl);
+    const local = ['127.0.0.1', 'localhost', '[::1]', '::1'].includes(u.hostname);
+    return local && PEER_PORTS.has(Number(u.port || 80));
+  } catch { return false; }
+};
+const hopOf = (headers) => Number(headers['x-fd-hop'] || 0) || 0;
+
 function laneHeaders(lane, clientHeaders) {
   const headers = { 'content-type': 'application/json', 'user-agent': 'free-duckduck/1.0' };
+  headers['x-fd-hop'] = String(hopOf(clientHeaders) + 1);
   headers.accept = clientHeaders.accept === 'text/event-stream' ? 'text/event-stream' : 'application/json';
   const key = laneKey(lane);
   if (lane.auth !== 'none' && key) headers.authorization = `Bearer ${key}`;
@@ -351,7 +374,11 @@ async function openUpstream(req, res, requested, buildChatBody, { stream, style 
     const now = Date.now();
     const hasTools = buildChatBody(requested).tools?.length;
     const explicitDeepSeek = /(^|\/)deepseek-/i.test(requested);
-    const usable = allLanes.filter(l => (!l.billable || allowBillable())
+    // A request that already passed through the local proxy must not be sent
+    // back to it: proxy -> router -> proxy would recurse until timeouts.
+    const fromPeer = hopOf(req.headers) >= 1;
+    const usable = allLanes.filter(l => (!fromPeer || !isPeerLane(l))
+      && (!l.billable || allowBillable())
       && !(state.lanes[l.name]?.cooldownUntil > now)
       && !(l.textOnly && hasTools)
       && (!explicitDeepSeek || l.aliases?.includes(requested)
@@ -423,6 +450,15 @@ async function openUpstream(req, res, requested, buildChatBody, { stream, style 
     } finally {
       res.off('close', cancel);
     }
+  }
+  // A fresh install has no keys: the only ready lanes are the local proxies,
+  // and on a machine that does not run one every request ends in ECONNREFUSED.
+  // Say that plainly instead of reporting a broken router.
+  const ready = lanes();
+  if (!ready.some((l) => !isPeerLane(l)) && failures.length && failures.every((f) => /:(ECONNREFUSED|ENOTFOUND|EAI_AGAIN|ETIMEOUT)$/.test(f))) {
+    sendError(res, style, 503, 'no provider key configured: no lane has a key yet and no local model proxy is listening', 'no_provider',
+      'add one: duck add --name kado --base https://api.kado.so/v1 --model kado --key-file ~/kado.key  (README: Where each key comes from)');
+    return null;
   }
   const excluded = lanes().filter((l) => l.billable && !allowBillable()).map((l) => l.name);
   sendError(res, style, 502, `all lanes failed: ${failures.join(', ') || 'none usable'}`, 'upstream_error', excluded.length
@@ -1188,5 +1224,10 @@ const server = http.createServer((req, res) => {
 });
 
 server.listen(PORT, HOST, () => {
-  console.log(`[free-duckduck] http://${HOST}:${PORT}/v1  lanes=${lanes().length}  minRemaining=${MIN_REMAINING}%  ca=${CA_BUNDLE || 'node-default'}`);
+  if (PEER_PORTS.has(PORT)) {
+  console.error(`Refusing to listen on ${PORT}: that port belongs to the local model proxy (dani-free/opencode).`);
+  console.error(`Keep the router on FD_PORT=${4191} and reach the proxy as the dani-free lane instead.`);
+  process.exit(1);
+}
+console.log(`[free-duckduck] http://${HOST}:${PORT}/v1  lanes=${lanes().length}  minRemaining=${MIN_REMAINING}%  ca=${CA_BUNDLE || 'node-default'}`);
 });

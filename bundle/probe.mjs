@@ -73,8 +73,18 @@ export async function probeLane(lane, timeout = 20000) {
       result.ok = !!body?.choices?.[0]?.message && !body.error;
       if (!result.ok) result.error = 'invalid completion';
     } else {
-      result.error = `HTTP ${response.status}`;
-      await response.body?.cancel();
+      // 400/422 are request-shape errors and their body names the missing field
+      // (Kado: "requires a stable safety_identifier"). Never echo 401/403 bodies:
+      // providers sometimes repeat the credential there.
+      if (response.status === 400 || response.status === 422) {
+        const text = await response.text().catch(() => '');
+        let detail = '';
+        try { detail = JSON.parse(text)?.error?.message || ''; } catch { detail = text; }
+        result.error = `HTTP ${response.status}${detail ? `: ${String(detail).slice(0, 200)}` : ''}`;
+      } else {
+        result.error = `HTTP ${response.status}`;
+        await response.body?.cancel();
+      }
     }
     if (result.ok) Object.assign(result, await accountQuota(lane, headers, timeout));
   } catch (error) {
