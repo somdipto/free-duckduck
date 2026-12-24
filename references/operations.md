@@ -15,6 +15,31 @@ duck probe --only local
 
 Never put provider secrets in harness JSON, CLI arguments, logs, or chat. `duck status` and `duck logs 50` may carry upstream error text: redact before sharing.
 
+## Living next to the local proxy (4190)
+
+The router and a local model proxy run side by side without fighting for a port:
+
+- The router listens on **4191** (`FD_PORT`). It **refuses to start** on 4190 or 4187, because those belong to the local proxy (`dani-free`, `opencode-free`).
+- The router **reaches** the local proxy as a lane (`dani-free` → `http://127.0.0.1:4190/v1`, priority 10, `auth: none`). That direction is outbound only; the router never binds the proxy's port.
+- The proxy can **reach the router** by adding an OpenAI-compatible provider in the proxy's own config: base `http://127.0.0.1:4191/v1`, model `auto`, any non-empty placeholder key (`duckduck`). Put it after the proxy's own free routes so it only takes overflow. The listener is loopback-only and unauthenticated, so the placeholder is not a secret.
+
+Loop safety, so a mis-configuration cannot recurse:
+
+- Every outbound request carries `x-fd-hop`. A request that arrives already carrying a hop of 1 or more came from the local proxy, and the router will not send it back to a proxy lane; it uses remote lanes or fails fast.
+- A lane whose base URL points back at the router's own port is dropped from the lane list.
+- A proxy → router → proxy cycle therefore ends in one extra hop with an honest error, not a timeout storm.
+
+Prove both directions before trusting the pair:
+
+```bash
+curl -sS http://127.0.0.1:4190/v1/chat/completions -H 'content-type: application/json' \
+  -d '{"model":"auto","messages":[{"role":"user","content":"Reply with exactly ok"}]}' | head -c 200
+curl -sS -i http://127.0.0.1:4191/v1/chat/completions -H 'content-type: application/json' \
+  -d '{"model":"auto","messages":[{"role":"user","content":"Reply with exactly ok"}]}' | head -20
+```
+
+The second response should carry `x-fd-lane: dani-free` when the proxy is the first healthy lane, and the answer should be the proxy's own.
+
 ## Verify and diagnose
 
 ```bash
