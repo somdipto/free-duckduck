@@ -32,6 +32,8 @@ Present these as **checkboxes** if your harness has a multi-select tool. Otherwi
 | Pi | `pi --provider free-duckduck --model auto` |
 | Other | `source ~/.free-duckduck/env.sh` in a dedicated shell for Chat Completions. API base `http://127.0.0.1:4191/v1`, placeholder `duckduck`, model `auto`. Use the documented provider settings of the chosen client. |
 
+Runs beside a local model proxy without fighting it: the router stays on 4191, reaches the proxy as the `dani-free` lane, refuses to bind 4190 or 4187, and a proxy that points back at 4191 cannot loop. See [Operations](references/operations.md#living-next-to-the-local-proxy-4190).
+
 For login persistence on a supported platform, use `duck agent install`, then `duck agent status`. Keep the unauthenticated listener on `127.0.0.1`; don't expose it over a LAN or tunnel. Vendor keys stay in the router, not harness configs. Share only the skill folder, never the runtime directory or its logs, keys, or state.
 
 ## Quota or request failure

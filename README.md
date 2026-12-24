@@ -54,33 +54,66 @@ existing providers and defaults alone. `--no-start` writes the config without st
 | Pi | `pi --provider free-duckduck --model auto` |
 | Anything else | `source ~/.free-duckduck/env.sh`, base `http://127.0.0.1:4191/v1`, model `auto`, any placeholder key |
 
+## Where each key comes from
+
+Every lane below needs a key you obtain yourself, from the provider's own site. This is the exact page,
+what the signup asks for, and where the key appears afterwards.
+
+| Lane | Signup page | What it asks for | Where the key is |
+|---|---|---|---|
+| `kado` | https://kado.so/sign-up | Google or GitHub only. No email/password, no card. Then create an app. | https://kado.so/dashboard/keys → "Issue API key" (shown once) |
+| `dahl` | https://inference.dahl.global/account → **Create account** | A username and nothing else. It issues a 32-character **fingerprint** that is the only credential; save it. No email, no card. | https://inference.dahl.global/account → API keys → **Reveal**. A new key starts at **0 tokens**: press **ALLOCATE** to move pool tokens onto it. |
+| `freeinference` | https://freeinference.org/signup | Email and password, 18+ confirmation, and reading their Terms to the end. This is a research study, so signing up is agreeing to take part. | Dashboard after signup |
+| `bazaarlink` | https://bazaarlink.ai/login → **Sign up** tab | Name, email, password. It **rejects disposable email domains**, so use an address you own. | https://bazaarlink.ai/keys |
+| `tokenharbor` | https://tokenharbor.ai | Account. Free routes stay off until you enable them in the dashboard. | Dashboard → API keys |
+| `zro` | https://zro.moonmath.ai | Account | Dashboard |
+| `100milionseek` | https://100milionseek.top | Signup. One account per person; their page says automated signups and account farms are detected and blocked. | Dashboard |
+| `freeai` | https://www.freeai.com/connect | A token from Settings → API, or their "Connect your agent" device flow, which needs you to open a link and approve it. | Settings → API |
+| `minima` | https://mnma.ai | Account, $20 one-time credit, then paid per token. Billable, so the router ignores it unless `FD_ALLOW_BILLABLE=1`. | Dashboard → API key |
+
+Kado and Dahl were taken end to end on 2026-12-24. The rest are as their own pages showed on that date or
+on 2026-12-19; [references/providers.md](references/providers.md) carries the per-row date and evidence.
+
 ## Add a provider key
 
+Save the key to a file first, then register it. `duck` is `~/.local/bin/duck` if the installer's path is not
+on your `PATH` (the installer prints it).
+
 ```bash
-duck add --name kado --base https://api.kado.so/v1 --model kado \
+printf '%s\n' 'PASTE_THE_KEY_HERE' > ~/kado.key && chmod 600 ~/kado.key
+~/.local/bin/duck add --name kado --base https://api.kado.so/v1 --model kado \
   --key-file ~/kado.key --priority 30 --replace
+rm ~/kado.key
 ```
 
-`duck add` sends one 1-token completion and refuses to save a lane that does not answer 200. It copies
-the key into `~/.free-duckduck/keys/` (mode 600) and stores only the path. `duck onboard` does the same
-thing interactively with a hidden prompt.
+`duck add` sends one 1-token completion and refuses to save a lane that does not answer 200. It copies the
+key into `~/.free-duckduck/keys/` (mode 600) and stores only the path. `duck onboard` does the same thing
+interactively with a hidden prompt. Never put a key in a message, a repo file or `lanes.json`.
 
-Never put a key in a message, a repo file or `lanes.json`.
+Lane flags you may need:
+
+- `--auth none` for a local server that takes no key (Ollama, vLLM, SGLang).
+- `--billable` for anything metered. The router will not route to it unless `FD_ALLOW_BILLABLE=1`.
+- `--replace` to re-register an existing lane after a probe passes.
 
 ## Verify
 
 ```bash
-duck status
-duck probe                       # all lanes
-duck probe --only kado           # one lane
+~/.local/bin/duck status
+~/.local/bin/duck probe            # every lane that has a key
+~/.local/bin/duck probe --only kado
 curl -fsS http://127.0.0.1:4191/v1/chat/completions \
   -H 'content-type: application/json' \
   -d '{"model":"auto","messages":[{"role":"user","content":"Reply with exactly ok"}],"max_tokens":160}'
 ```
 
-You want HTTP 200, a non-empty answer, and the `x-fd-lane` / `x-fd-model` headers naming the lane and
-the upstream model that answered. `/health` or `/v1/models` only proves the process is up; send a real
+You want HTTP 200, a non-empty answer, and the `x-fd-lane` / `x-fd-model` headers naming the lane and the
+upstream model that answered. `/health` or `/v1/models` only proves the process is up; send a real
 completion before you trust a lane. For coding use, also check a streamed tool call.
+
+Before you add any key, the same curl returns **503 `no provider key configured`**. That is the expected
+first-run state, not a broken install: nothing has a key yet and no local proxy is listening. Add one key
+from the table above and run it again.
 
 ## The route table
 
