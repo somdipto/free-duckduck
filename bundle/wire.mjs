@@ -16,11 +16,10 @@ const say = message => console.log(`${dry ? '[dry] ' : ''}${message}`);
 const name = 'free-duckduck';
 const host = 'http://127.0.0.1:4191';
 const baseUrl = `${host}/v1`;
-const models = [
-  { id: 'auto', name: 'DuckDuck Auto' },
-  { id: 'deepseek-v4.1-flash', name: 'DeepSeek V4.1 Flash (DuckDuck)' },
-  { id: 'deepseek-v4.1-flash-1214', name: 'DeepSeek V4.1 Flash 1214 (DuckDuck)' },
-];
+// Only names that resolve with any key set. `auto` always maps to the chosen
+// lane's own model; explicit ids depend on which lanes have keys, so they are
+// advertised by the router at /v1/models instead of being frozen here.
+const models = [{ id: 'auto', name: 'DuckDuck Auto' }];
 const skillDirs = { claude: '.claude', codex: '.agents', omp: '.omp/agent', pi: '.pi/agent' };
 
 function linkSkill(dir) {
