@@ -26,6 +26,28 @@ per-provider evidence.
 It also does not create accounts, use disposable email, sign up headlessly, accept terms for you,
 scrape credentials or rotate accounts to get around limits. You register your own keys.
 
+## Web search (new 24 Dec)
+
+Free lanes are plain chat completions: no `web_search`, so an agent on them answers "I cannot reach
+the internet" or makes something up. The router now searches for them.
+
+- **Chain:** DuckDuckGo's HTML endpoint first, keyless Exa second. Every attempt is kept and handed
+  to the model, so a blocked provider shows up instead of being swallowed. DuckDuckGo's HTML endpoint
+  currently answers servers with its bot challenge (HTTP 403), so Exa is what answers in practice.
+- **Client declares tools:** the router adds `web_search`, runs it when the model asks, feeds the
+  result back and returns the final answer. `x-fd-search: <n>` says how many searches ran.
+- **Client declares no tools** (a plain chat, or a phone agent whose contract is its own action
+  format): the router runs the search up front and injects the results as a system message. Works
+  streaming or not, and needs no tool support from the model.
+- **Control:** `x-fd-search: off` per request, `force` to search even when the text does not look
+  like a question, `FD_WEB_SEARCH=0` to turn it off entirely. `auto` (default) searches when the
+  message looks like it needs live facts.
+- **All four client endpoints are covered:** `/v1/chat/completions`, `/v1/messages` (Claude Code),
+  `/v1/responses` (Codex) and their streaming forms. The translated endpoints use the context
+  injection shape, since their bodies are translated before the upstream call.
+
+Test it against one real lane: `bash test-websearch.sh <path-to-lane-key-file>`.
+
 ## Requirements
 
 - macOS, Linux, or WSL (native Windows: run it inside WSL)
